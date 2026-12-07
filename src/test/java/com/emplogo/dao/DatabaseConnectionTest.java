@@ -100,6 +100,15 @@ class DatabaseConnectionTest {
         assertThrows(SQLException.class, DatabaseConnection::getConnection);
     }
 
+    @Test
+    void getConnection_refuseLesIdentifiantsImplicites() {
+        System.setProperty("employgo.db.user", "");
+
+        SQLException error = assertThrows(SQLException.class, DatabaseConnection::getConnection);
+
+        assertTrue(error.getMessage().contains("Configurez db.user et db.password"));
+    }
+
     // ---------- inTransaction() ----------
 
     @Test

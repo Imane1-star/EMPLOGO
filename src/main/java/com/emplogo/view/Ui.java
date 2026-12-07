@@ -60,6 +60,7 @@ public final class Ui {
         ICONS.put("plus", "M12 5v14M5 12h14");
         ICONS.put("logout", "M10 17l5-5-5-5M15 12H3M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4");
         ICONS.put("close", "M18 6L6 18M6 6l12 12");
+        ICONS.put("menu", "M3 6h18M3 12h18M3 18h18");
     }
 
     public static Node icon(String name, double size, String color) {

@@ -11,7 +11,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
-import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
@@ -25,6 +24,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.Consumer;
 
 import com.emplogo.Ctx;
 import com.emplogo.controller.MainController;
@@ -57,7 +57,7 @@ public final class RegistrationsPage {
     private final HBox errorBanner = bannerBox(errorTitle, errorText);
 
     // barre d'outils
-    private final TextField searchField = new TextField();
+    private String searchQuery = "";
     private final ComboBox<String> statusBox = Ui.combo(ALL);
     private final ComboBox<String> sizeBox = Ui.combo("10", "20", "50");
     private final PauseTransition debounce = new PauseTransition(Duration.millis(300));
@@ -72,8 +72,9 @@ public final class RegistrationsPage {
     private List<Inscription> filtered = new ArrayList<>();
     private int page = 0;
 
-    public static Node build(Ctx ctx, MainController controller) {
-        return new RegistrationsPage(ctx, controller).root;
+    public static Node build(Ctx ctx, MainController controller,
+                             Consumer<Consumer<String>> registerSearchHandler) {
+        return new RegistrationsPage(ctx, controller, registerSearchHandler).root;
     }
 
     // ---- accès aux objets liés (le modèle Inscription contient un Employe et un Trajet)
@@ -83,7 +84,8 @@ public final class RegistrationsPage {
     private static java.time.LocalDate dateTrajet(Inscription i) { return i.getTrajet() == null ? null : i.getTrajet().getDate(); }
     private static java.time.LocalTime depart(Inscription i) { return i.getTrajet() == null ? null : i.getTrajet().getHeureDepart(); }
 
-    private RegistrationsPage(Ctx ctx, MainController controller) {
+    private RegistrationsPage(Ctx ctx, MainController controller,
+                              Consumer<Consumer<String>> registerSearchHandler) {
         this.ctx = ctx;
         this.controller = controller;
 
@@ -94,19 +96,11 @@ public final class RegistrationsPage {
         sizeBox.setPrefWidth(80);
         sizeBox.setMaxWidth(80);
 
-        // --- recherche (même structure que Ui.search)
-        searchField.setPromptText("Rechercher par employé, matricule, trajet ou ID…");
-        searchField.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(searchField, Priority.ALWAYS);
-        HBox search = new HBox(8, Ui.icon("search", 16, "#854F6C"), searchField);
-        search.setAlignment(Pos.CENTER_LEFT);
-        search.getStyleClass().add("search");
-        search.setMinWidth(340);
-        search.setPrefWidth(340);
-        search.setMaxWidth(340);
-
         debounce.setOnFinished(e -> reload(true));
-        searchField.textProperty().addListener((o, a, b) -> debounce.playFromStart());
+        registerSearchHandler.accept(query -> {
+            searchQuery = query == null ? "" : query;
+            debounce.playFromStart();
+        });
         statusBox.setOnAction(e -> reload(true));
         sizeBox.setOnAction(e -> render(true));
 
@@ -116,7 +110,7 @@ public final class RegistrationsPage {
         });
         Button add = Ui.button("Inscrire un employé", "primary", "plus", () -> openForm(null));
 
-        HBox toolbar = new HBox(12, search, statusBox, Ui.spacer(),
+        HBox toolbar = new HBox(12, statusBox, Ui.spacer(),
                 Ui.label("Par page", "card-sub"), sizeBox, refresh, add);
         toolbar.setAlignment(Pos.CENTER_LEFT);
 
@@ -228,7 +222,7 @@ public final class RegistrationsPage {
     // =================================================================== chargement / pagination
     /** Relit la base (recherche + filtre de statut) puis réaffiche la page courante. */
     private void reload(boolean resetPage) {
-        List<Inscription> all = controller.rechercherInscriptions(searchField.getText());
+        List<Inscription> all = controller.rechercherInscriptions(searchQuery);
         String sel = statusBox.getValue();
         List<Inscription> result = new ArrayList<>();
         for (Inscription i : all) {

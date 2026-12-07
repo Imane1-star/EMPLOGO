@@ -3,6 +3,7 @@ package com.emplogo.model;
 import java.util.Objects;
 
 import com.emplogo.model.enums.Role;
+import com.emplogo.service.PasswordHasher;
 
 /**
  * Classe de base représentant un utilisateur du système.
@@ -38,7 +39,7 @@ public class Utilisateur {
             return false;
         }
         return Objects.equals(this.login, login)
-                && Objects.equals(this.motDePasseHache, mdp);
+                && new PasswordHasher().verify(mdp, this.motDePasseHache);
     }
 
     public void seDeconnecter() {

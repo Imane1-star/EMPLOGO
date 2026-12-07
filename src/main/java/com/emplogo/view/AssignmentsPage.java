@@ -11,7 +11,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
-import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
@@ -24,6 +23,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.Consumer;
 
 import com.emplogo.Ctx;
 import com.emplogo.controller.MainController;
@@ -53,7 +53,7 @@ public final class AssignmentsPage {
     private final HBox errorBanner = bannerBox(errorTitle, errorText);
 
     // barre d'outils
-    private final TextField searchField = new TextField();
+    private String searchQuery = "";
     private final ComboBox<String> statusBox = Ui.combo(ALL);
     private final ComboBox<String> sizeBox = Ui.combo("10", "20", "50");
     private final PauseTransition debounce = new PauseTransition(Duration.millis(300));
@@ -68,11 +68,13 @@ public final class AssignmentsPage {
     private List<Affectation> filtered = new ArrayList<>();
     private int page = 0;
 
-    public static Node build(Ctx ctx, MainController controller) {
-        return new AssignmentsPage(ctx, controller).root;
+    public static Node build(Ctx ctx, MainController controller,
+                             Consumer<Consumer<String>> registerSearchHandler) {
+        return new AssignmentsPage(ctx, controller, registerSearchHandler).root;
     }
 
-    private AssignmentsPage(Ctx ctx, MainController controller) {
+    private AssignmentsPage(Ctx ctx, MainController controller,
+                            Consumer<Consumer<String>> registerSearchHandler) {
         this.ctx = ctx;
         this.controller = controller;
 
@@ -83,19 +85,11 @@ public final class AssignmentsPage {
         sizeBox.setPrefWidth(80);
         sizeBox.setMaxWidth(80);
 
-        // --- recherche (même structure que Ui.search)
-        searchField.setPromptText("Rechercher par ID, trajet, bus ou chauffeur…");
-        searchField.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(searchField, Priority.ALWAYS);
-        HBox search = new HBox(8, Ui.icon("search", 16, "#854F6C"), searchField);
-        search.setAlignment(Pos.CENTER_LEFT);
-        search.getStyleClass().add("search");
-        search.setMinWidth(340);
-        search.setPrefWidth(340);
-        search.setMaxWidth(340);
-
         debounce.setOnFinished(e -> reload(true));
-        searchField.textProperty().addListener((o, a, b) -> debounce.playFromStart());
+        registerSearchHandler.accept(query -> {
+            searchQuery = query == null ? "" : query;
+            debounce.playFromStart();
+        });
         statusBox.setOnAction(e -> reload(true));
         sizeBox.setOnAction(e -> render(true));
 
@@ -104,7 +98,7 @@ public final class AssignmentsPage {
             reload(false);
         });
 
-        HBox toolbar = new HBox(12, search, statusBox, Ui.spacer(),
+        HBox toolbar = new HBox(12, statusBox, Ui.spacer(),
                 Ui.label("Par page", "card-sub"), sizeBox, refresh);
         toolbar.setAlignment(Pos.CENTER_LEFT);
 
@@ -217,7 +211,7 @@ public final class AssignmentsPage {
     // =================================================================== chargement / pagination
     /** Relit la base (recherche + filtre de statut) puis réaffiche la page courante. */
     private void reload(boolean resetPage) {
-        List<Affectation> all = controller.rechercherAffectations(searchField.getText());
+        List<Affectation> all = controller.rechercherAffectations(searchQuery);
         String sel = statusBox.getValue();
         List<Affectation> result = new ArrayList<>();
         for (Affectation t : all) {

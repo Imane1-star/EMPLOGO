@@ -13,11 +13,7 @@ public class Administrateur extends Utilisateur {
         super(idUtilisateur, login, motDePasseHache, actif, Role.ADMINISTRATEUR);
     }
 
-    public void gererComptes() {
-        // TODO : déléguer à un service / DAO
-    }
+    public void gererComptes() {}
 
-    public void gererRoles() {
-        // TODO : déléguer à un service / DAO
-    }
+    public void gererRoles() {}
 }

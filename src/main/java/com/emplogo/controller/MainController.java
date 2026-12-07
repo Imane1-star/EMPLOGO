@@ -7,19 +7,23 @@ import com.emplogo.Ctx;
 import com.emplogo.dao.AffectationDAO;
 import com.emplogo.dao.BusDAO;
 import com.emplogo.dao.ChauffeurDAO;
+import com.emplogo.dao.CompteUtilisateurDAO;
 import com.emplogo.dao.EmployeDAO;
 import com.emplogo.dao.IncidentDAO;
 import com.emplogo.dao.InscriptionDAO;
 import com.emplogo.dao.Option;
 import com.emplogo.dao.TrajetDAO;
+import com.emplogo.dao.RolePermissionDAO;
 import com.emplogo.model.Affectation;
 import com.emplogo.model.Bus;
 import com.emplogo.model.Chauffeur;
+import com.emplogo.model.CompteUtilisateur;
 import com.emplogo.model.Employe;
 import com.emplogo.model.Incident;
 import com.emplogo.model.Inscription;
 import com.emplogo.model.Trajet;
 import com.emplogo.model.enums.StatutPresence;
+import com.emplogo.service.PasswordHasher;
 
 /**
  * Controller applicatif principal.
@@ -37,6 +41,9 @@ public class MainController {
     private final AffectationDAO affectationDAO;
     private final InscriptionDAO inscriptionDAO;
     private final IncidentDAO incidentDAO;
+    private final CompteUtilisateurDAO compteUtilisateurDAO;
+    private final RolePermissionDAO rolePermissionDAO;
+    private final PasswordHasher passwordHasher = new PasswordHasher();
 
     // Constructor used by the real application
     public MainController(Ctx ctx) {
@@ -55,7 +62,8 @@ public class MainController {
             ChauffeurDAO chauffeurDAO,
             TrajetDAO trajetDAO) {
         this(ctx, employeDAO, busDAO, chauffeurDAO, trajetDAO,
-             new AffectationDAO(), new InscriptionDAO(), new IncidentDAO());
+             new AffectationDAO(), new InscriptionDAO(), new IncidentDAO(), new CompteUtilisateurDAO(),
+             new RolePermissionDAO());
     }
 
     public MainController(
@@ -67,6 +75,35 @@ public class MainController {
             AffectationDAO affectationDAO,
             InscriptionDAO inscriptionDAO,
             IncidentDAO incidentDAO) {
+        this(ctx, employeDAO, busDAO, chauffeurDAO, trajetDAO, affectationDAO, inscriptionDAO, incidentDAO,
+                new CompteUtilisateurDAO(), new RolePermissionDAO());
+    }
+
+    public MainController(
+            Ctx ctx,
+            EmployeDAO employeDAO,
+            BusDAO busDAO,
+            ChauffeurDAO chauffeurDAO,
+            TrajetDAO trajetDAO,
+            AffectationDAO affectationDAO,
+            InscriptionDAO inscriptionDAO,
+            IncidentDAO incidentDAO,
+            CompteUtilisateurDAO compteUtilisateurDAO) {
+        this(ctx, employeDAO, busDAO, chauffeurDAO, trajetDAO, affectationDAO, inscriptionDAO, incidentDAO,
+                compteUtilisateurDAO, new RolePermissionDAO());
+    }
+
+    public MainController(
+            Ctx ctx,
+            EmployeDAO employeDAO,
+            BusDAO busDAO,
+            ChauffeurDAO chauffeurDAO,
+            TrajetDAO trajetDAO,
+            AffectationDAO affectationDAO,
+            InscriptionDAO inscriptionDAO,
+            IncidentDAO incidentDAO,
+            CompteUtilisateurDAO compteUtilisateurDAO,
+            RolePermissionDAO rolePermissionDAO) {
         this.ctx = ctx;
         this.employeDAO = employeDAO;
         this.busDAO = busDAO;
@@ -75,6 +112,8 @@ public class MainController {
         this.affectationDAO = affectationDAO;
         this.inscriptionDAO = inscriptionDAO;
         this.incidentDAO = incidentDAO;
+        this.compteUtilisateurDAO = compteUtilisateurDAO;
+        this.rolePermissionDAO = rolePermissionDAO;
     }
 
     // ---------------------------------------------------------------- outils communs
@@ -107,6 +146,17 @@ public class MainController {
         }
     }
 
+    private boolean act(String permission, Action action, String success, String failurePrefix) {
+        if (!requirePermission(permission)) return false;
+        return act(action, success, failurePrefix);
+    }
+
+    private boolean requirePermission(String permission) {
+        if (ctx.hasPermission(permission)) return true;
+        ctx.error("Action refusée : autorisation insuffisante.");
+        return false;
+    }
+
     // ---------------- Employés ----------------
 
     public List<Employe> chargerEmployes() {
@@ -129,6 +179,7 @@ public class MainController {
     }
 
     public boolean ajouterEmploye(Employe e) {
+        if (!requirePermission("EMPLOYE_GERER")) return false;
         try {
             employeDAO.insert(e);
             ctx.toast("Employé ajouté : " + e.getNomComplet());
@@ -140,6 +191,7 @@ public class MainController {
     }
 
     public boolean modifierEmploye(Employe e) {
+        if (!requirePermission("EMPLOYE_GERER")) return false;
         try {
             employeDAO.update(e);
             ctx.toast("Employé modifié avec succès");
@@ -151,6 +203,7 @@ public class MainController {
     }
 
     public boolean supprimerEmploye(int id) {
+        if (!requirePermission("EMPLOYE_GERER")) return false;
         try {
             employeDAO.delete(id);
             ctx.toast("Employé supprimé");
@@ -166,11 +219,13 @@ public class MainController {
     }
 
     public boolean desactiverEmploye(int id) {
-        return act(() -> employeDAO.desactiver(id), "Employé désactivé (historique conservé)", "Échec désactivation");
+        return act("EMPLOYE_GERER", () -> employeDAO.desactiver(id),
+                "Employé désactivé (historique conservé)", "Échec désactivation");
     }
 
     public boolean supprimerEmployeEtHistorique(int id) {
-        return act(() -> employeDAO.deleteWithHistory(id), "Employé supprimé avec son historique", "Échec suppression");
+        return act("EMPLOYE_GERER", () -> employeDAO.deleteWithHistory(id),
+                "Employé supprimé avec son historique", "Échec suppression");
     }
 
     // ---------------- Bus ----------------
@@ -191,15 +246,15 @@ public class MainController {
     }
 
     public boolean ajouterBus(Bus b) {
-        return act(() -> busDAO.insert(b), "Bus " + b.getImmatriculation() + " ajouté", "Échec ajout");
+        return act("BUS_GERER", () -> busDAO.insert(b), "Bus " + b.getImmatriculation() + " ajouté", "Échec ajout");
     }
 
     public boolean modifierBus(Bus b) {
-        return act(() -> busDAO.update(b), "Bus " + b.getImmatriculation() + " modifié", "Échec modification");
+        return act("BUS_GERER", () -> busDAO.update(b), "Bus " + b.getImmatriculation() + " modifié", "Échec modification");
     }
 
     public boolean supprimerBus(int id) {
-        return act(() -> busDAO.delete(id), "Bus supprimé", "Échec suppression");
+        return act("BUS_GERER", () -> busDAO.delete(id), "Bus supprimé", "Échec suppression");
     }
 
     public BusDAO.Usage usageBus(int id) {
@@ -207,11 +262,11 @@ public class MainController {
     }
 
     public boolean mettreBusHorsService(int id) {
-        return act(() -> busDAO.mettreHorsService(id), "Bus mis hors service", "Échec");
+        return act("BUS_GERER", () -> busDAO.mettreHorsService(id), "Bus mis hors service", "Échec");
     }
 
     public boolean supprimerBusEtHistorique(int id) {
-        return act(() -> busDAO.deleteWithHistory(id), "Bus supprimé avec son historique de maintenance",
+        return act("BUS_GERER", () -> busDAO.deleteWithHistory(id), "Bus supprimé avec son historique de maintenance",
                 "Échec suppression");
     }
 
@@ -237,15 +292,17 @@ public class MainController {
     }
 
     public boolean ajouterChauffeur(Chauffeur c) {
-        return act(() -> chauffeurDAO.insert(c), "Chauffeur ajouté", "Échec ajout");
+        return act("CHAUFFEUR_GERER", () -> chauffeurDAO.insert(c), "Chauffeur ajouté", "Échec ajout");
     }
 
     public boolean modifierChauffeur(Chauffeur c) {
-        return act(() -> chauffeurDAO.update(c), "Chauffeur " + c.getNomComplet() + " modifié", "Échec modification");
+        return act("CHAUFFEUR_GERER", () -> chauffeurDAO.update(c),
+                "Chauffeur " + c.getNomComplet() + " modifié", "Échec modification");
     }
 
     public boolean supprimerChauffeur(int id) {
-        return act(() -> chauffeurDAO.delete(id), "Chauffeur supprimé (l'employé est conservé)", "Échec suppression");
+        return act("CHAUFFEUR_GERER", () -> chauffeurDAO.delete(id),
+                "Chauffeur supprimé (l'employé est conservé)", "Échec suppression");
     }
 
     /** Nombre de trajets du chauffeur, ou -1 en cas d'erreur. */
@@ -254,7 +311,8 @@ public class MainController {
     }
 
     public boolean desactiverChauffeur(int id) {
-        return act(() -> chauffeurDAO.desactiver(id), "Chauffeur suspendu (historique conservé)", "Échec");
+        return act("CHAUFFEUR_GERER", () -> chauffeurDAO.desactiver(id),
+                "Chauffeur suspendu (historique conservé)", "Échec");
     }
 
     /** Employés pouvant devenir chauffeurs (+ celui indiqué, 0 = aucun). */
@@ -290,17 +348,17 @@ public class MainController {
     }
 
     public boolean ajouterAffectation(Affectation a) {
-        return act(() -> affectationDAO.insert(a), null, "Affectation refusée")
+        return act("AFFECTATION_GERER", () -> affectationDAO.insert(a), null, "Affectation refusée")
                 && toastOk("Trajet T" + a.getIdAffectation() + " créé");
     }
 
     public boolean modifierAffectation(Affectation a) {
-        return act(() -> affectationDAO.update(a), "Trajet T" + a.getIdAffectation() + " modifié",
+        return act("AFFECTATION_GERER", () -> affectationDAO.update(a), "Trajet T" + a.getIdAffectation() + " modifié",
                 "Modification refusée");
     }
 
     public boolean supprimerAffectation(int id) {
-        return act(() -> affectationDAO.delete(id), "Trajet T" + id + " supprimé", "Échec suppression");
+        return act("AFFECTATION_GERER", () -> affectationDAO.delete(id), "Trajet T" + id + " supprimé", "Échec suppression");
     }
 
     public AffectationDAO.Usage usageAffectation(int id) {
@@ -308,11 +366,13 @@ public class MainController {
     }
 
     public boolean annulerAffectation(int id) {
-        return act(() -> affectationDAO.annuler(id), "Trajet T" + id + " annulé", "Échec annulation");
+        return act("AFFECTATION_GERER", () -> affectationDAO.annuler(id),
+                "Trajet T" + id + " annulé", "Échec annulation");
     }
 
     public boolean supprimerAffectationEtHistorique(int id) {
-        return act(() -> affectationDAO.deleteWithHistory(id), "Trajet T" + id + " supprimé avec ses inscriptions",
+        return act("AFFECTATION_GERER", () -> affectationDAO.deleteWithHistory(id),
+                "Trajet T" + id + " supprimé avec ses inscriptions",
                 "Échec suppression");
     }
 
@@ -341,17 +401,19 @@ public class MainController {
     }
 
     public boolean ajouterInscription(Inscription i) {
-        return act(() -> inscriptionDAO.insert(i), null, "Inscription refusée")
+        return act("INSCRIPTION_GERER", () -> inscriptionDAO.insert(i), null, "Inscription refusée")
                 && toastOk("Inscription I" + i.getIdInscription() + " ajoutée");
     }
 
     public boolean modifierInscription(Inscription i) {
-        return act(() -> inscriptionDAO.update(i), "Inscription I" + i.getIdInscription() + " mise à jour",
+        return act("INSCRIPTION_GERER", () -> inscriptionDAO.update(i),
+                "Inscription I" + i.getIdInscription() + " mise à jour",
                 "Modification refusée");
     }
 
     public boolean supprimerInscription(int id) {
-        return act(() -> inscriptionDAO.delete(id), "Inscription I" + id + " supprimée", "Échec suppression");
+        return act("INSCRIPTION_GERER", () -> inscriptionDAO.delete(id),
+                "Inscription I" + id + " supprimée", "Échec suppression");
     }
 
     /** Nombre de présences de l'inscription, ou -1 en cas d'erreur. */
@@ -360,14 +422,17 @@ public class MainController {
     }
 
     public boolean annulerInscription(int id) {
-        return act(() -> inscriptionDAO.annuler(id), "Inscription I" + id + " annulée", "Échec annulation");
+        return act("INSCRIPTION_GERER", () -> inscriptionDAO.annuler(id),
+                "Inscription I" + id + " annulée", "Échec annulation");
     }
 
     public boolean supprimerInscriptionEtHistorique(int id) {
-        return act(() -> inscriptionDAO.deleteWithHistory(id), "Inscription I" + id + " supprimée", "Échec suppression");
+        return act("INSCRIPTION_GERER", () -> inscriptionDAO.deleteWithHistory(id),
+                "Inscription I" + id + " supprimée", "Échec suppression");
     }
 
     public boolean enregistrerPresence(Inscription i, StatutPresence statut) {
+        if (!requirePermission("PRESENCE_SAISIR")) return false;
         boolean ok = act(() -> inscriptionDAO.enregistrerPresence(i.getIdInscription(), statut),
                 "Présence enregistrée : " + statut.libelle(), "Échec présence");
         if (ok) i.enregistrerPresence(statut);
@@ -380,6 +445,94 @@ public class MainController {
 
     public List<Option> trajetsOuverts(int includeId) {
         return read(() -> inscriptionDAO.findAffectations(includeId), "Erreur trajets", List.of());
+    }
+
+    // ---------------- Comptes utilisateurs ----------------
+
+    public List<CompteUtilisateur> chargerComptes() {
+        if (!requirePermission("COMPTE_GERER")) return List.of();
+        return read(compteUtilisateurDAO::findAll, "Erreur comptes", List.of());
+    }
+
+    public List<CompteUtilisateur> rechercherComptes(String texte) {
+        if (!requirePermission("COMPTE_GERER")) return List.of();
+        return read(() -> compteUtilisateurDAO.search(texte), "Erreur comptes", List.of());
+    }
+
+    public boolean creerCompte(String login, String roleCode, String password) {
+        if (!requirePermission("COMPTE_GERER")) return false;
+        try {
+            compteUtilisateurDAO.create(validateLogin(login), roleCode, passwordHasher.hash(password));
+            ctx.toast("Compte créé.");
+            return true;
+        } catch (IllegalArgumentException e) {
+            ctx.error(e.getMessage());
+            return false;
+        } catch (SQLException e) {
+            ctx.error("Échec création du compte : " + e.getMessage());
+            return false;
+        }
+    }
+
+    public boolean reinitialiserMotDePasse(int accountId, String password) {
+        if (!requirePermission("COMPTE_GERER")) return false;
+        try {
+            compteUtilisateurDAO.resetPassword(accountId, passwordHasher.hash(password));
+            ctx.toast("Mot de passe réinitialisé.");
+            return true;
+        } catch (IllegalArgumentException e) {
+            ctx.error(e.getMessage());
+            return false;
+        } catch (SQLException e) {
+            ctx.error("Échec réinitialisation du mot de passe : " + e.getMessage());
+            return false;
+        }
+    }
+
+    public boolean changerRoleCompte(int accountId, String roleCode) {
+        if (!requirePermission("COMPTE_GERER")) return false;
+        if (accountId == ctx.accountId()) {
+            ctx.error("Utilisez un autre compte administrateur pour modifier votre propre rôle.");
+            return false;
+        }
+        try {
+            compteUtilisateurDAO.setRole(accountId, roleCode);
+            ctx.toast("Rôle du compte modifié.");
+            return true;
+        } catch (SQLException | IllegalArgumentException e) {
+            ctx.error("Échec modification du rôle : " + e.getMessage());
+            return false;
+        }
+    }
+
+    public boolean definirCompteActif(int accountId, boolean active) {
+        if (!requirePermission("COMPTE_GERER")) return false;
+        if (accountId == ctx.accountId()) {
+            ctx.error("Vous ne pouvez pas désactiver votre propre compte.");
+            return false;
+        }
+        return act(() -> compteUtilisateurDAO.setActive(accountId, active),
+                active ? "Compte activé." : "Compte désactivé.", "Échec de mise à jour du compte");
+    }
+
+    public List<RolePermissionDAO.Permission> permissionsDisponibles() {
+        if (!requirePermission("COMPTE_GERER")) return List.of();
+        return read(rolePermissionDAO::findAllPermissions, "Erreur autorisations", List.of());
+    }
+
+    public java.util.Map<String, java.util.Set<String>> permissionsParRole() {
+        if (!requirePermission("COMPTE_GERER")) return java.util.Map.of();
+        return read(rolePermissionDAO::loadRolePermissions, "Erreur autorisations", java.util.Map.of());
+    }
+
+    public boolean enregistrerPermissionsRole(String roleCode, java.util.Set<String> permissionCodes) {
+        if (!requirePermission("COMPTE_GERER")) return false;
+        if ("ADMIN".equals(roleCode)) {
+            ctx.error("Les autorisations de l’administrateur ne peuvent pas être modifiées.");
+            return false;
+        }
+        return act(() -> rolePermissionDAO.savePermissions(roleCode, permissionCodes),
+                "Autorisations enregistrées.", "Échec de l’enregistrement des autorisations");
     }
 
     // ---------------- Incidents ----------------
@@ -395,16 +548,19 @@ public class MainController {
     }
 
     public boolean ajouterIncident(Incident i) {
+        if (!requirePermission("INCIDENT_DECLARER")) return false;
         return act(() -> incidentDAO.insert(i), null, "Échec enregistrement")
                 && toastOk("Incident INC" + i.getIdIncident() + " enregistré");
     }
 
     public boolean modifierIncident(Incident i) {
-        return act(() -> incidentDAO.update(i), "Incident INC" + i.getIdIncident() + " modifié", "Échec modification");
+        return act("INCIDENT_GERER", () -> incidentDAO.update(i),
+                "Incident INC" + i.getIdIncident() + " modifié", "Échec modification");
     }
 
     public boolean supprimerIncident(int id) {
-        return act(() -> incidentDAO.delete(id), "Incident INC" + id + " supprimé", "Échec suppression");
+        return act("INCIDENT_GERER", () -> incidentDAO.delete(id),
+                "Incident INC" + id + " supprimé", "Échec suppression");
     }
 
     public List<String> gravitesIncident() {
@@ -426,5 +582,14 @@ public class MainController {
     private boolean toastOk(String message) {
         ctx.toast(message);
         return true;
+    }
+
+    private static String validateLogin(String login) {
+        String normalized = login == null ? "" : login.trim();
+        if (!normalized.matches("[A-Za-z0-9._-]{3,60}")) {
+            throw new IllegalArgumentException(
+                    "L’identifiant doit contenir de 3 à 60 caractères (lettres, chiffres, point, tiret ou soulignement).");
+        }
+        return normalized;
     }
 }

@@ -1,6 +1,7 @@
 package com.emplogo.dao;
 
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -14,28 +15,25 @@ import java.util.Properties;
  * Priorité des identifiants :
  * 1) Options JVM (-Demploygo.db.url=..., -Demploygo.db.user=..., -Demploygo.db.password=...)
  * 2) Fichier local « db.properties » à la racine du projet (ignoré par Git)
- * 3) Valeurs par défaut : localhost:3306, utilisateur root sans mot de passe (XAMPP)
+ * L'utilisateur et le mot de passe doivent toujours être explicitement configurés.
  */
 public class DatabaseConnection {
 
     private static final String DEFAULT_URL =
             "jdbc:mysql://localhost:3306/employgo"
-          + "?useSSL=false"
-          + "&allowPublicKeyRetrieval=true"
-          + "&serverTimezone=UTC"
+          + "?serverTimezone=UTC"
           + "&characterEncoding=UTF-8";
-
-    private static final String DEFAULT_USER = "root";
-    private static final String DEFAULT_PASSWORD = "";
 
     private DatabaseConnection() {}
 
-    private static Properties loadLocalProperties() {
+    private static Properties loadLocalProperties() throws SQLException {
         Properties props = new Properties();
         try (FileInputStream fis = new FileInputStream("db.properties")) {
             props.load(fis);
-        } catch (IOException ignored) {
-            // Si db.properties n'existe pas (ex. machine de votre camarade), on utilise les valeurs par défaut
+        } catch (FileNotFoundException ignored) {
+            return props;
+        } catch (IOException e) {
+            throw new SQLException("Impossible de lire le fichier local db.properties.", e);
         }
         return props;
     }
@@ -46,9 +44,12 @@ public class DatabaseConnection {
         String url = System.getProperty("employgo.db.url",
                 props.getProperty("db.url", DEFAULT_URL));
         String user = System.getProperty("employgo.db.user",
-                props.getProperty("db.user", DEFAULT_USER));
+                props.getProperty("db.user"));
         String password = System.getProperty("employgo.db.password",
-                props.getProperty("db.password", DEFAULT_PASSWORD));
+                props.getProperty("db.password"));
+        if (user == null || user.isBlank() || password == null) {
+            throw new SQLException("Configurez db.user et db.password dans db.properties ou dans les options JVM.");
+        }
 
         return DriverManager.getConnection(url, user, password);
     }

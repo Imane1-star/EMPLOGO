@@ -2,6 +2,7 @@ package com.emplogo.view;
 
 import javafx.animation.PauseTransition;
 import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.StringProperty;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Side;
@@ -17,7 +18,6 @@ import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
-import javafx.scene.control.TextField;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
@@ -35,9 +35,9 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.Consumer;
 
 import com.emplogo.Ctx;
-import com.emplogo.Data;
 import com.emplogo.Page;
 import com.emplogo.controller.MainController;
 import com.emplogo.dao.AffectationDAO;
@@ -52,7 +52,7 @@ import com.emplogo.model.enums.StatutTrajet;
 import com.emplogo.model.enums.TypeIncident;
 
 /**
- * Écrans « liste » : Employés, Bus, Chauffeurs, Trajets, Incidents, Comptes.
+ * Écrans « liste » : Employés, Bus, Chauffeurs, Trajets et Incidents.
  * Les données passent toujours par le MainController (View -> Controller -> DAO).
  */
 public final class ListPages {
@@ -76,7 +76,8 @@ public final class ListPages {
                        Function<String, String[][]> dbSearch,
                        int badgeCol, String note, int[] searchCols) {}
 
-    public static Node build(Page p, Ctx ctx, MainController controller) {
+    public static Node build(Page p, Ctx ctx, MainController controller,
+                             Consumer<Consumer<String>> registerSearchHandler) {
         final MainController c0 = controller;
         Cfg c = switch (p) {
 
@@ -109,10 +110,6 @@ public final class ListPages {
                     new String[]{"Date / heure", "Type", "Trajet", "Bus", "Chauffeur", "Gravité", "Statut", "Description"},
                     () -> incidentRows(c0, ""), q -> incidentRows(c0, q), 6, null, null);
 
-            case ACCOUNTS -> new Cfg("Créer un compte",
-                    new String[]{"Identifiant", "Rôle", "Dernière connexion", "Statut"},
-                    () -> Data.ACCOUNTS, null, 3, null, null);
-
             default -> throw new IllegalArgumentException("Page non gérée : " + p);
         };
 
@@ -126,9 +123,6 @@ public final class ListPages {
             card.getChildren().add(banner);
         }
 
-        HBox searchBox = Ui.search("Rechercher...", 210);
-        TextField searchField = (TextField) searchBox.getChildren().get(1);
-
         ComboBox<String> statusBox = switch (p) {
             case DRIVERS -> Ui.combo(withAll(ALL_STATUS, Arrays.stream(Chauffeur.STATUTS).map(Chauffeur::statutLabel).toList()));
             case TRIPS -> Ui.combo(withAll(ALL_STATUS, Arrays.stream(StatutTrajet.values()).map(StatutTrajet::libelle).toList()));
@@ -136,7 +130,7 @@ public final class ListPages {
             default -> Ui.combo(ALL_STATUS, "Actif");
         };
 
-        HBox filters = new HBox(8, searchBox, statusBox);
+        HBox filters = new HBox(8, statusBox);
         filters.setAlignment(Pos.CENTER_LEFT);
 
         DatePicker dateFilter = null;
@@ -170,12 +164,14 @@ public final class ListPages {
         toolbar.setPadding(new Insets(0, 0, 15, 0));
 
         // Recherche pendant la saisie (requête SQL après une courte pause de frappe)
+        StringProperty searchQuery = new SimpleStringProperty("");
         PauseTransition debounce = new PauseTransition(Duration.millis(250));
-        debounce.setOnFinished(e -> listing.setQuery(searchField.getText()));
-        searchField.textProperty().addListener((obs, oldV, newV) -> {
+        debounce.setOnFinished(e -> listing.setQuery(searchQuery.get()));
+        searchQuery.addListener((obs, oldV, newV) -> {
             if (c.dbSearch() != null) debounce.playFromStart();
             else listing.setQuery(newV);
         });
+        registerSearchHandler.accept(searchQuery::set);
 
         switch (p) {
             case EMPLOYEES -> wireActions(listing.table(),

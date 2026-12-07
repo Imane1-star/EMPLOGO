@@ -10,6 +10,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
@@ -22,41 +23,74 @@ import javafx.util.Duration;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+import java.util.function.Consumer;
 
 import com.emplogo.Ctx;
 import com.emplogo.Page;
 import com.emplogo.controller.MainController;
+import com.emplogo.model.SessionUtilisateur;
 
 /** Fenêtre principale : barre latérale + en-tête + zone de contenu, avec modale et notifications. */
 public class AppShell extends StackPane implements Ctx {
+    private static final double SIDEBAR_EXPANDED_WIDTH = 245;
+    private static final double SIDEBAR_COMPACT_WIDTH = 76;
+    private static final double SIDEBAR_COMPACT_BREAKPOINT = 1180;
+    private static final double HEADER_COMPACT_BREAKPOINT = 980;
 
-    private String role;
+    private final SessionUtilisateur user;
     private Page page;
     private final Runnable onLogout;
+    private Consumer<String> activeSearch = query -> {};
 
     // ✅ NOUVEAU : controller injecté
     private final MainController controller = new MainController(this);
 
+    private final TextField searchField = new TextField();
+    private final Label todayDate = Ui.label("", "today-b");
 
     private final VBox navBox = new VBox(2);
     private final Label crumb = Ui.label("", "crumb");
     private final Label title = Ui.label("", "page-title");
     private final ScrollPane scroll = new ScrollPane();
+    private final Button sidebarToggle = new Button();
 
     private final Label sideInitials = Ui.label("", "avatar-text");
     private final Label sideName = Ui.label("", "side-name");
     private final Label sideRole = Ui.label("", "side-role");
+    private VBox sidebar;
+    private HBox brandRow;
+    private VBox brandDetails;
+    private Label navSectionTitle;
+    private HBox profileRow;
+    private VBox profileDetails;
+    private Button logoutButton;
+    private boolean compactSidebar;
+    private boolean sidebarOverride;
+    private boolean narrowWindow;
 
-    public AppShell(String role, Runnable onLogout) {
-        this.role = role;
+    public AppShell(SessionUtilisateur user, Runnable onLogout) {
+        this.user = user;
         this.onLogout = onLogout;
 
+        searchField.textProperty().addListener((observable, oldValue, newValue) ->
+                activeSearch.accept(newValue));
         BorderPane root = new BorderPane();
         root.setLeft(buildSidebar());
         root.setCenter(buildWorkspace());
+        root.widthProperty().addListener((observable, oldWidth, newWidth) -> {
+            boolean narrow = newWidth.doubleValue() < SIDEBAR_COMPACT_BREAKPOINT;
+            if (narrow != narrowWindow) {
+                narrowWindow = narrow;
+                sidebarOverride = false;
+                setSidebarCompact(narrow);
+            }
+        });
         getChildren().add(root);
 
-        navigate(role.equals("Chauffeur") ? Page.PLANNING : Page.DASHBOARD);
+        navigate(defaultPage());
     }
 
     // ------------------------------------------------------------------ barre latérale
@@ -67,106 +101,172 @@ public class AppShell extends StackPane implements Ctx {
         logo.setPrefSize(38, 38);
         logo.setMaxSize(38, 38);
 
-        HBox brand = new HBox(12, logo, new VBox(1, Ui.label("TransportPro", "brand-name"), Ui.label("Gestion des transports", "brand-sub")));
+        brandDetails = new VBox(1,
+                Ui.label("TransportPro", "brand-name"),
+                Ui.label("Gestion des transports", "brand-sub"));
+        brandRow = new HBox(12, logo, brandDetails);
+        HBox brand = brandRow;
         brand.setAlignment(Pos.CENTER_LEFT);
         brand.setPadding(new Insets(0, 20, 0, 20));
         Ui.fixHeight(brand, 84);
 
-        VBox nav = new VBox(6, Ui.label("NAVIGATION", "nav-section"), navBox);
+        navSectionTitle = Ui.label("NAVIGATION", "nav-section");
+        ScrollPane navScroll = new ScrollPane(navBox);
+        navScroll.setFitToWidth(true);
+        navScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        navScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        navScroll.setPannable(true);
+        navScroll.setMinHeight(0);
+        navScroll.getStyleClass().add("sidebar-nav-scroll");
+
+        VBox nav = new VBox(6, navSectionTitle, navScroll);
         nav.setPadding(new Insets(8, 10, 8, 10));
         VBox.setVgrow(nav, Priority.ALWAYS);
+        VBox.setVgrow(navScroll, Priority.ALWAYS);
 
         StackPane avatar = new StackPane(sideInitials);
         avatar.getStyleClass().add("avatar");
         avatar.setMinSize(32, 32);
         avatar.setPrefSize(32, 32);
         avatar.setMaxSize(32, 32);
-        HBox me = new HBox(9, avatar, new VBox(1, sideName, sideRole));
-        me.setAlignment(Pos.CENTER_LEFT);
+        profileDetails = new VBox(1, sideName, sideRole);
+        profileRow = new HBox(9, avatar, profileDetails);
+        profileRow.setAlignment(Pos.CENTER_LEFT);
 
-        Button out = new Button("Se déconnecter", Ui.icon("logout", 18, "#E5CFD9"));
-        out.getStyleClass().add("logout-btn");
-        out.setGraphicTextGap(8);
-        out.setMaxWidth(Double.MAX_VALUE);
-        out.setOnAction(e -> onLogout.run());
+        logoutButton = new Button("Se déconnecter", Ui.icon("logout", 18, "#E5CFD9"));
+        logoutButton.getStyleClass().add("logout-btn");
+        logoutButton.setGraphicTextGap(8);
+        logoutButton.setMaxWidth(Double.MAX_VALUE);
+        logoutButton.setTooltip(new Tooltip("Se déconnecter"));
+        logoutButton.setAccessibleText("Se déconnecter");
+        logoutButton.setOnAction(e -> onLogout.run());
 
-        VBox user = new VBox(11, me, out);
+        VBox user = new VBox(11, profileRow, logoutButton);
         user.getStyleClass().add("sidebar-user");
 
-        VBox sidebar = new VBox(brand, nav, user);
+        sidebar = new VBox(brand, nav, user);
         sidebar.getStyleClass().add("sidebar");
-        sidebar.setMinWidth(245);
-        sidebar.setPrefWidth(245);
-        sidebar.setMaxWidth(245);
+        sidebar.setMinWidth(SIDEBAR_EXPANDED_WIDTH);
+        sidebar.setPrefWidth(SIDEBAR_EXPANDED_WIDTH);
+        sidebar.setMaxWidth(SIDEBAR_EXPANDED_WIDTH);
         return sidebar;
     }
 
     private void refreshNav() {
-        boolean driver = role.equals("Chauffeur");
+        boolean driver = user.roleCode().equals("CHAUFFEUR");
         List<Page> items = new ArrayList<>();
-        if (driver) {
-            items.add(Page.PLANNING);
-            items.add(Page.INCIDENTS);
-        } else {
-            for (Page p : Page.values()) {
-                if (p == Page.PLANNING) continue;
-                if (role.equals("Administrateur") || (p != Page.ACCOUNTS && p != Page.ROLES)) items.add(p);
-            }
+        for (Page p : Page.values()) {
+            if (canOpen(p)) items.add(p);
         }
 
         navBox.getChildren().clear();
         for (Page p : items) {
             boolean active = p == page;
             String text = (driver && p == Page.INCIDENTS) ? "Signaler un incident" : p.title;
-            Button b = new Button(text, Ui.icon(p.icon, 20, active ? "#DFB6B2" : "#E5CFD9"));
-            b.setGraphicTextGap(11);
-            b.setAlignment(Pos.CENTER_LEFT);
+            Button b = new Button(compactSidebar ? "" : text,
+                    Ui.icon(p.icon, 20, active ? "#DFB6B2" : "#E5CFD9"));
+            b.setGraphicTextGap(compactSidebar ? 0 : 11);
+            b.setAlignment(compactSidebar ? Pos.CENTER : Pos.CENTER_LEFT);
             b.setMaxWidth(Double.MAX_VALUE);
             b.getStyleClass().add("nav-item");
             if (active) b.getStyleClass().add("active");
+            b.setTooltip(new Tooltip(text));
             b.setOnAction(e -> navigate(p));
             navBox.getChildren().add(b);
         }
 
-        sideInitials.setText(driver ? "HO" : "AE");
-        sideName.setText(driver ? "Hassan Ouazzani" : "Amine El Mansouri");
-        sideRole.setText(role);
+        sideInitials.setText(initials(user.login()));
+        sideName.setText(user.login());
+        sideRole.setText(user.roleLabel());
+    }
+
+    private void setSidebarCompact(boolean compact) {
+        compactSidebar = compact;
+        sidebar.setMinWidth(compact ? SIDEBAR_COMPACT_WIDTH : SIDEBAR_EXPANDED_WIDTH);
+        sidebar.setPrefWidth(compact ? SIDEBAR_COMPACT_WIDTH : SIDEBAR_EXPANDED_WIDTH);
+        sidebar.setMaxWidth(compact ? SIDEBAR_COMPACT_WIDTH : SIDEBAR_EXPANDED_WIDTH);
+        sidebar.getStyleClass().remove("sidebar-compact");
+        if (compact) sidebar.getStyleClass().add("sidebar-compact");
+
+        brandDetails.setVisible(!compact);
+        brandDetails.setManaged(!compact);
+        brandRow.setAlignment(compact ? Pos.CENTER : Pos.CENTER_LEFT);
+        brandRow.setPadding(compact ? Insets.EMPTY : new Insets(0, 20, 0, 20));
+        navSectionTitle.setVisible(!compact);
+        navSectionTitle.setManaged(!compact);
+        profileDetails.setVisible(!compact);
+        profileDetails.setManaged(!compact);
+        profileRow.setAlignment(compact ? Pos.CENTER : Pos.CENTER_LEFT);
+        logoutButton.setText(compact ? "" : "Se déconnecter");
+        logoutButton.setGraphic(compact ? Ui.icon("logout", 18, "#E5CFD9") : null);
+        logoutButton.setContentDisplay(compact
+                ? javafx.scene.control.ContentDisplay.GRAPHIC_ONLY
+                : javafx.scene.control.ContentDisplay.TEXT_ONLY);
+        logoutButton.setAlignment(compact ? Pos.CENTER : Pos.CENTER_LEFT);
+
+        Tooltip toggleTooltip = new Tooltip(compact
+                ? "Agrandir la barre latérale"
+                : "Réduire la barre latérale");
+        sidebarToggle.setTooltip(toggleTooltip);
+        sidebarToggle.setAccessibleText(toggleTooltip.getText());
+        refreshNav();
+    }
+
+    private static String initials(String value) {
+        String[] parts = value.trim().split("[\\s._-]+");
+        StringBuilder result = new StringBuilder();
+        for (String part : parts) {
+            if (!part.isEmpty() && result.length() < 2) {
+                result.append(Character.toUpperCase(part.charAt(0)));
+            }
+        }
+        return result.toString();
     }
 
     // ------------------------------------------------------------------ en-tête + contenu
     private Node buildWorkspace() {
         VBox heading = new VBox(3, crumb, title);
 
-        HBox search = Ui.search("Rechercher dans TransportPro…", 255);
+        sidebarToggle.setGraphic(Ui.icon("menu", 20, "#522B5B"));
+        sidebarToggle.getStyleClass().add("icon-btn");
+        Tooltip initialToggleTooltip = new Tooltip("Réduire la barre latérale");
+        sidebarToggle.setTooltip(initialToggleTooltip);
+        sidebarToggle.setAccessibleText(initialToggleTooltip.getText());
+        sidebarToggle.setOnAction(event -> {
+            sidebarOverride = true;
+            setSidebarCompact(!compactSidebar);
+        });
 
-        VBox today = new VBox(1, Ui.label("Aujourd’hui", "today-sm"), Ui.label("12 juin 2025", "today-b"));
+        searchField.setPromptText("Rechercher…");
+        searchField.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(searchField, Priority.ALWAYS);
+        HBox search = new HBox(8, Ui.icon("search", 16, "#854F6C"), searchField);
+        search.setAlignment(Pos.CENTER_LEFT);
+        search.getStyleClass().add("search");
+        search.setMinWidth(150);
+        search.setPrefWidth(255);
+        search.setMaxWidth(255);
+
+        VBox today = new VBox(1, Ui.label("Aujourd’hui", "today-sm"), todayDate);
         today.getStyleClass().add("today");
 
-        Label count = Ui.label("3", "notify-count");
-        count.setTranslateX(5);
-        count.setTranslateY(-5);
-        StackPane bell = new StackPane(Ui.icon("bell", 20, "#522B5B"), count);
-        StackPane.setAlignment(count, Pos.TOP_RIGHT);
+        StackPane bell = new StackPane(Ui.icon("bell", 20, "#522B5B"));
         bell.getStyleClass().add("notify");
         bell.setMinSize(34, 34);
         bell.setPrefSize(34, 34);
         bell.setMaxSize(34, 34);
 
-        ComboBox<String> roleBox = Ui.combo("Responsable", "Administrateur", "Chauffeur");
-        roleBox.setValue(role);
-        roleBox.setPrefWidth(150);
-        roleBox.setMaxWidth(150);
-        roleBox.setOnAction(e -> {
-            role = roleBox.getValue();
-            navigate(role.equals("Chauffeur") ? Page.PLANNING : Page.DASHBOARD);
-        });
+        Label roleLabel = Ui.label(user.roleLabel(), "side-role");
 
-        HBox tools = new HBox(14, search, today, bell, roleBox);
+        HBox tools = new HBox(14, search, today, bell, roleLabel);
         tools.setAlignment(Pos.CENTER_RIGHT);
 
-        HBox header = new HBox(heading, Ui.spacer(), tools);
+        HBox header = new HBox(12, sidebarToggle, heading, Ui.spacer(), tools);
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("workspace-header");
+        header.widthProperty().addListener((observable, oldWidth, newWidth) ->
+                adaptHeader(newWidth.doubleValue(), search, today, bell, roleLabel, header));
+        adaptHeader(header.getWidth(), search, today, bell, roleLabel, header);
         Ui.fixHeight(header, 76);
 
         scroll.setFitToWidth(true);
@@ -176,9 +276,44 @@ public class AppShell extends StackPane implements Ctx {
         return new VBox(header, scroll);
     }
 
+    private void adaptHeader(double width, HBox search, VBox today, StackPane bell,
+                             Label roleLabel, HBox header) {
+        boolean compact = width < HEADER_COMPACT_BREAKPOINT;
+        today.setVisible(!compact);
+        today.setManaged(!compact);
+        bell.setVisible(!compact);
+        bell.setManaged(!compact);
+        roleLabel.setVisible(!compact);
+        roleLabel.setManaged(!compact);
+
+        double searchWidth = Math.max(150, Math.min(255, width - (compact ? 520 : 780)));
+        search.setMinWidth(searchWidth);
+        search.setPrefWidth(searchWidth);
+        search.setMaxWidth(searchWidth);
+
+        boolean showBreadcrumb = width >= 820;
+        crumb.setVisible(showBreadcrumb);
+        crumb.setManaged(showBreadcrumb);
+        if (compact) {
+            if (!header.getStyleClass().contains("compact")) header.getStyleClass().add("compact");
+        } else {
+            header.getStyleClass().remove("compact");
+        }
+    }
+
     @Override
     public String role() {
-        return role;
+        return user.roleLabel();
+    }
+
+    @Override
+    public boolean hasPermission(String permission) {
+        return user.hasPermission(permission);
+    }
+
+    @Override
+    public int accountId() {
+        return user.idCompte();
     }
 
     /** Erreur : fenêtre bien visible (la notification verte est réservée aux succès). */
@@ -194,23 +329,71 @@ public class AppShell extends StackPane implements Ctx {
 
     @Override
     public void navigate(Page p) {
+        if (!canOpen(p)) {
+            error("Vous n’avez pas l’autorisation d’accéder à cette page.");
+            p = defaultPage();
+        }
         page = p;
+        activeSearch = query -> {};
+        searchField.clear();
+        boolean searchable = supportsSearch(p);
+        searchField.setDisable(!searchable);
+        searchField.setPromptText(searchable
+                ? "Rechercher dans " + p.title.toLowerCase(Locale.FRENCH) + "…"
+                : "Recherche indisponible sur cette page");
+        todayDate.setText(LocalDate.now().format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.FRENCH)));
         refreshNav();
         crumb.setText("TransportPro / " + p.title);
         title.setText(p.title);
 
         Node content = switch (p) {
             case DASHBOARD -> DashboardPage.build(this, controller);
-            case EMPLOYEES, BUSES, DRIVERS, TRIPS, INCIDENTS, ACCOUNTS -> ListPages.build(p, this , controller);
-            case ASSIGNMENTS -> AssignmentsPage.build(this, controller);
-            case REGISTRATIONS -> RegistrationsPage.build(this, controller);
-            case ATTENDANCE -> AttendancePage.build(this);
-            case REPORTS -> ReportsPage.build(this);
-            case ROLES -> RolesPage.build(this);
+            case EMPLOYEES, BUSES, DRIVERS, TRIPS, INCIDENTS ->
+                    ListPages.build(p, this, controller, handler -> activeSearch = handler);
+            case ASSIGNMENTS -> AssignmentsPage.build(this, controller, handler -> activeSearch = handler);
+            case REGISTRATIONS -> RegistrationsPage.build(this, controller, handler -> activeSearch = handler);
+            case ATTENDANCE -> AttendancePage.build(this, controller);
+            case REPORTS -> ReportsPage.build(this, controller);
+            case ACCOUNTS ->
+                    AccountsPage.build(this, controller, handler -> activeSearch = handler);
+            case ROLES -> RolesPage.build(this, controller);
             case PLANNING -> PlanningPage.build(this);
         };
         scroll.setContent(content);
         scroll.setVvalue(0);
+    }
+
+    private static boolean supportsSearch(Page p) {
+        return switch (p) {
+            case EMPLOYEES, BUSES, DRIVERS, TRIPS, INCIDENTS, ACCOUNTS, ASSIGNMENTS, REGISTRATIONS -> true;
+            default -> false;
+        };
+    }
+
+    private Page defaultPage() {
+        if (canOpen(Page.PLANNING)) return Page.PLANNING;
+        if (canOpen(Page.DASHBOARD)) return Page.DASHBOARD;
+        return java.util.Arrays.stream(Page.values()).filter(this::canOpen).findFirst()
+                .orElseThrow(() -> new IllegalStateException("Aucune page n’est autorisée pour ce compte."));
+    }
+
+    private boolean canOpen(Page p) {
+        return switch (p) {
+            case DASHBOARD -> user.hasPermission("EMPLOYE_LIRE");
+            case EMPLOYEES -> user.hasPermission("EMPLOYE_LIRE");
+            case BUSES -> user.hasPermission("BUS_LIRE");
+            case DRIVERS -> user.hasPermission("CHAUFFEUR_GERER");
+            case TRIPS -> user.hasPermission("TRAJET_GERER");
+            case ASSIGNMENTS -> user.hasPermission("AFFECTATION_GERER");
+            case REGISTRATIONS -> user.hasPermission("INSCRIPTION_GERER")
+                    || user.hasPermission("INSCRIPTION_CREER");
+            case ATTENDANCE -> user.hasPermission("PRESENCE_SAISIR");
+            case INCIDENTS -> user.hasPermission("INCIDENT_GERER")
+                    || user.hasPermission("INCIDENT_DECLARER");
+            case REPORTS -> user.hasPermission("RAPPORT_CONSULTER");
+            case ACCOUNTS, ROLES -> user.hasPermission("COMPTE_GERER");
+            case PLANNING -> user.hasPermission("PLANNING_CONSULTER");
+        };
     }
 
     // ------------------------------------------------------------------ modale

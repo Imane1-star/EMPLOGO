@@ -17,16 +17,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.emplogo.Ctx;
-import com.emplogo.Data;
+import com.emplogo.controller.MainController;
+import com.emplogo.model.Employe;
+
 
 public final class AttendancePage {
     private AttendancePage() {}
 
-    public static Node build(Ctx ctx) {
+    public static Node build(Ctx ctx, MainController controller) {
+        List<Employe> employees = controller.chargerEmployes();
         List<ToggleGroup> groups = new ArrayList<>();
         List<ToggleButton> presentButtons = new ArrayList<>();
         Label counter = Ui.label("", "muted");
-        int total = Data.EMPLOYEES.length;
+        int total = employees.size();
         Runnable update = () -> {
             long n = groups.stream().filter(g -> g.getSelectedToggle() != null).count();
             counter.setText(n + " sur " + total + " présences renseignées");
@@ -46,10 +49,14 @@ public final class AttendancePage {
         // --- liste
         VBox list = new VBox();
         list.getChildren().add(row(Ui.label("EMPLOYÉ", "th"), Ui.label("POINT D’EMBARQUEMENT", "th"), Ui.label("STATUT DE PRÉSENCE", "th"), "presence-head"));
-        for (String[] e : Data.EMPLOYEES) {
-            String[] parts = e[1].split(" ");
-            String initials = "" + parts[0].charAt(0) + parts[1].charAt(0);
-            HBox person = new HBox(10, Ui.avatar(initials), Ui.label(e[1], "person-name"));
+        for (Employe employee : employees) {
+            String name = employee.getNomComplet() == null ? "" : employee.getNomComplet().trim();
+            String[] parts = name.split("\\s+");
+            String initials = parts.length > 1
+                    ? (parts[0].isEmpty() ? "" : parts[0].substring(0, 1))
+                            + (parts[parts.length - 1].isEmpty() ? "" : parts[parts.length - 1].substring(0, 1))
+                    : name.substring(0, Math.min(1, name.length()));
+            HBox person = new HBox(10, Ui.avatar(initials), Ui.label(name, "person-name"));
             person.setAlignment(Pos.CENTER_LEFT);
 
             ToggleGroup g = new ToggleGroup();
@@ -63,7 +70,7 @@ public final class AttendancePage {
                 if (s.equals("Présent")) presentButtons.add(tb);
                 seg.getChildren().add(tb);
             }
-            list.getChildren().add(row(person, Ui.label(e[3], "cell-text"), seg, "presence-row"));
+            list.getChildren().add(row(person, Ui.label(employee.getAdresse(), "cell-text"), seg, "presence-row"));
         }
         update.run();
 

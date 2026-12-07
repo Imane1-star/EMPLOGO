@@ -4,8 +4,6 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
@@ -22,7 +20,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.shape.Rectangle;
 
 import java.net.URL;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 /**
  * Page de connexion « EmployGo / EMPLOGO » (reproduit la maquette Figma).
@@ -32,8 +30,10 @@ import java.util.function.Consumer;
 public class LoginView extends GridPane {
 
     private static final double CARD = 360;
+    private final HBox error = new HBox(8, Ui.icon("incidents", 18, "#A92323"),
+            Ui.label("Identifiant ou mot de passe incorrect. Accès refusé.", "login-error-text"));
 
-    public LoginView(Consumer<String> onLogin) {
+    public LoginView(BiConsumer<String, String> onLogin) {
         ColumnConstraints c1 = new ColumnConstraints();
         c1.setPercentWidth(52.5);
         ColumnConstraints c2 = new ColumnConstraints();
@@ -44,8 +44,30 @@ public class LoginView extends GridPane {
         getColumnConstraints().addAll(c1, c2);
         getRowConstraints().add(r);
 
-        add(visual(), 0, 0);
-        add(panel(onLogin), 1, 0);
+        Node visual = visual();
+        Node loginPanel = panel(onLogin);
+        add(visual, 0, 0);
+        add(loginPanel, 1, 0);
+
+        Runnable adaptLayout = () -> {
+            boolean compact = getWidth() < 1000 || getHeight() < 650;
+            visual.setVisible(!compact);
+            visual.setManaged(!compact);
+            c1.setPercentWidth(compact ? 0 : 52.5);
+            c2.setPercentWidth(compact ? 100 : 47.5);
+            GridPane.setColumnIndex(loginPanel, compact ? 0 : 1);
+            GridPane.setColumnSpan(loginPanel, compact ? 2 : 1);
+            if (loginPanel instanceof StackPane panel) {
+                if (compact) {
+                    if (!panel.getStyleClass().contains("compact")) panel.getStyleClass().add("compact");
+                } else {
+                    panel.getStyleClass().remove("compact");
+                }
+            }
+        };
+        widthProperty().addListener((observable, oldWidth, newWidth) -> adaptLayout.run());
+        heightProperty().addListener((observable, oldHeight, newHeight) -> adaptLayout.run());
+        adaptLayout.run();
     }
 
     // ------------------------------------------------------------ côté gauche
@@ -117,19 +139,16 @@ public class LoginView extends GridPane {
     }
 
     // ------------------------------------------------------------ côté droit : formulaire
-    private Node panel(Consumer<String> onLogin) {
-        HBox error = new HBox(8, Ui.icon("incidents", 18, "#A92323"),
-                Ui.label("Identifiant ou mot de passe incorrect. Accès refusé.", "login-error-text"));
+    private Node panel(BiConsumer<String, String> onLogin) {
         error.getStyleClass().add("login-error");
         error.setAlignment(Pos.CENTER_LEFT);
         error.setVisible(false);
         error.setManaged(false);
 
-        TextField user = new TextField("transport.resp");
+        TextField user = new TextField();
         user.setPromptText("Votre identifiant");
 
         PasswordField pass = new PasswordField();
-        pass.setText("transportpro");
         pass.setPromptText("Votre mot de passe");
         pass.getStyleClass().add("bare");
         TextField passVisible = new TextField();
@@ -154,34 +173,15 @@ public class LoginView extends GridPane {
         passRow.setAlignment(Pos.CENTER_LEFT);
         passRow.getStyleClass().add("password-row");
 
-        // Profil de démonstration : sert uniquement à choisir le rôle ouvert par AppShell.
-        ComboBox<String> role = Ui.combo("Responsable", "Chauffeur", "Administrateur");
-        role.setMaxWidth(Double.MAX_VALUE);
-
-        CheckBox remember = new CheckBox("Se souvenir de moi");
-        remember.setWrapText(false);
-        remember.setMinWidth(Region.USE_PREF_SIZE); // reste sur une seule ligne
-        Button forgot = new Button("Mot de passe oublié ?");
-        forgot.getStyleClass().add("link-btn");
-        HBox options = new HBox(remember, Ui.spacer(), forgot);
-        options.setAlignment(Pos.CENTER_LEFT);
-
         Runnable submit = () -> {
-            if (user.getText().isBlank() || "erreur".equals(pass.getText())) {
-                error.setVisible(true);
-                error.setManaged(true);
-            } else {
-                onLogin.accept(role.getValue());
-            }
+            error.setVisible(false);
+            error.setManaged(false);
+            onLogin.accept(user.getText().trim(), pass.getText());
         };
         Button login = Ui.button("Se connecter", "primary", null, submit);
         login.setMaxWidth(Double.MAX_VALUE);
         user.setOnAction(e -> submit.run());
         pass.setOnAction(e -> submit.run());
-
-        Label hint = wrapped("Astuce : utilisez « erreur » comme mot de passe pour tester l’état d’erreur.", "login-hint", 476);
-        hint.setAlignment(Pos.CENTER);
-        hint.setMaxWidth(Double.MAX_VALUE);
 
         VBox form = new VBox(16,
                 Ui.label("ESPACE SÉCURISÉ", "eyebrow"),
@@ -190,10 +190,8 @@ public class LoginView extends GridPane {
                 error,
                 Ui.field("Identifiant", user),
                 Ui.field("Mot de passe", passRow),
-                Ui.field("Profil de démonstration", role),
-                options,
                 login,
-                hint);
+                wrapped("Utilisez les identifiants créés par l’administrateur.", "login-hint", 476));
         form.getStyleClass().add("login-form");
         form.setMinWidth(476);
         form.setPrefWidth(476);
@@ -203,5 +201,13 @@ public class LoginView extends GridPane {
         StackPane wrap = new StackPane(form);
         wrap.getStyleClass().add("login-side");
         return wrap;
+    }
+
+    public void showError(String message) {
+        if (error.getChildren().size() > 1 && error.getChildren().get(1) instanceof Label label) {
+            label.setText(message);
+        }
+        error.setVisible(true);
+        error.setManaged(true);
     }
 }

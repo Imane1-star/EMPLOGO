@@ -1,6 +1,22 @@
 package com.emplogo.view;
 
-import com.emplogo.*;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
+
+import com.emplogo.Ctx;
+import com.emplogo.Page;
+import com.emplogo.controller.MainController;
+import com.emplogo.model.Affectation;
+import com.emplogo.model.Bus;
+import com.emplogo.model.Employe;
+import com.emplogo.model.Incident;
+import com.emplogo.model.enums.StatutBus;
+import com.emplogo.model.enums.StatutTrajet;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -18,51 +34,84 @@ import javafx.scene.shape.ArcType;
 import javafx.scene.shape.Circle;
 
 public final class DashboardPage {
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM");
+    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter FULL_DATE_FORMAT =
+            DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.FRENCH);
+
     private DashboardPage() {}
 
-    public static Node build(Ctx ctx, com.emplogo.controller.MainController controller) {
-        // --- actions rapides : vrais formulaires, enregistrés en base puis affichage de la page concernée
+    public static Node build(Ctx ctx, MainController controller) {
+        List<Employe> employees = controller.chargerEmployes();
+        List<Bus> buses = controller.chargerBus();
+        List<Affectation> assignments = controller.rechercherAffectations("");
+        List<Incident> incidents = controller.rechercherIncidents("");
+        LocalDate today = LocalDate.now();
+
+        List<Affectation> activeAssignments = assignments.stream()
+                .filter(a -> !"ANNULEE".equals(a.getStatut()))
+                .collect(Collectors.toList());
+        List<Affectation> todayAssignments = activeAssignments.stream()
+                .filter(a -> today.equals(a.getDateTrajet()))
+                .collect(Collectors.toList());
+        long activeEmployees = employees.stream().filter(Employe::isActif).count();
+        long availableBuses = buses.stream().filter(b -> b.getStatut() == StatutBus.DISPONIBLE).count();
+        long unavailableBuses = buses.size() - availableBuses;
+        long monthlyIncidents = incidents.stream()
+                .filter(i -> i.getDateHeure() != null
+                        && YearMonth.from(i.getDateHeure()).equals(YearMonth.from(today)))
+                .count();
+
+        // --- actions rapides
         HBox quick = new HBox(8, Ui.spacer(),
                 Ui.button("Nouveau trajet", "primary", "plus", () -> AffectationDialog.showAdd(controller)
                         .filter(controller::ajouterAffectation).ifPresent(a -> ctx.navigate(Page.TRIPS))),
                 Ui.button("Nouvel employé", "secondary", "plus", () -> EmployeDialog.showAdd()
                         .filter(controller::ajouterEmploye).ifPresent(e -> ctx.navigate(Page.EMPLOYEES))),
-                Ui.button("Enregistrer un incident", "soft", null, () -> IncidentDialog.showAdd(controller, ctx.isDriver())
-                        .filter(controller::ajouterIncident).ifPresent(i -> ctx.navigate(Page.INCIDENTS))));
+                Ui.button("Enregistrer un incident", "soft", null,
+                        () -> IncidentDialog.showAdd(controller, ctx.isDriver())
+                                .filter(controller::ajouterIncident).ifPresent(i -> ctx.navigate(Page.INCIDENTS))));
 
-        // --- bandeau « points d'attention »
+        // --- points d'attention calculés depuis les données
+        long emptyTrips = todayAssignments.stream().filter(a -> a.getInscrits() == 0).count();
+        long nearlyFullTrips = todayAssignments.stream()
+                .filter(a -> a.getCapacite() > 0 && a.getInscrits() >= a.getCapacite() * 0.8)
+                .count();
         HBox alert = new HBox(22,
                 Ui.label("Points d’attention", "alert-title"),
-                chip("2", " bus en maintenance"),
-                chip("1", " trajet sans affectation"),
-                chip("2", " trajets presque complets"));
+                chip(String.valueOf(unavailableBuses), " bus indisponible(s)"),
+                chip(String.valueOf(emptyTrips), " trajet(s) sans inscription"),
+                chip(String.valueOf(nearlyFullTrips), " trajet(s) presque complets"));
         alert.getStyleClass().add("alert-strip");
         alert.setAlignment(Pos.CENTER_LEFT);
 
         // --- cartes statistiques
         String[][] stats = {
-            {"Trajets aujourd’hui", "12", "+8,2 %", "trips", "TRIPS"},
-            {"Employés inscrits", "138", "+4,1 %", "employees", "EMPLOYEES"},
-            {"Bus disponibles", "7 / 9", "2 indisponibles", "buses", "BUSES"},
-            {"Incidents du mois", "5", "−12,5 %", "incidents", "INCIDENTS"},
+            {"Trajets aujourd’hui", String.valueOf(todayAssignments.size()), today.format(FULL_DATE_FORMAT), "trips", "TRIPS"},
+            {"Employés actifs", String.valueOf(activeEmployees), employees.size() + " au total", "employees", "EMPLOYEES"},
+            {"Bus disponibles", availableBuses + " / " + buses.size(),
+                    unavailableBuses + " indisponible(s)", "buses", "BUSES"},
+            {"Incidents du mois", String.valueOf(monthlyIncidents), YearMonth.from(today).format(
+                    DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRENCH)), "incidents", "INCIDENTS"},
         };
         GridPane statGrid = grid(25, 25, 25, 25);
         for (int i = 0; i < stats.length; i++) {
             final Page target = Page.valueOf(stats[i][4]);
-            statGrid.add(Ui.statCard(stats[i][0], stats[i][1], stats[i][2], stats[i][3], () -> ctx.navigate(target)), i, 0);
+            statGrid.add(Ui.statCard(stats[i][0], stats[i][1], stats[i][2], stats[i][3],
+                    () -> ctx.navigate(target)), i, 0);
         }
 
-        // --- graphiques
+        // --- graphiques fondés sur l'historique réel
         VBox lineCard = Ui.card(
                 Ui.cardTitle("Nombre de trajets par semaine", "6 dernières semaines", null, null),
-                Ui.areaChart(new String[]{"S1", "S2", "S3", "S4", "S5", "S6"}, new double[]{12, 15, 14, 21, 19, 27}));
+                weeklyTripsChart(activeAssignments, today));
         VBox donutCard = Ui.card(
-                Ui.cardTitle("Taux de présence global", "Ce mois", null, null),
-                donut(),
-                legend());
+                Ui.cardTitle("Disponibilité du parc", "État actuel des bus", null, null),
+                donut(availableBuses, buses.size()),
+                legend(availableBuses, unavailableBuses));
         VBox barCard = Ui.card(
-                Ui.cardTitle("Coût du transport", "En milliers MAD", null, null),
-                Ui.barChart(new String[]{"Jan", "Fév", "Mar", "Avr", "Mai", "Juin"}, new double[]{42, 58, 46, 72, 64, 84}));
+                Ui.cardTitle("Trajets par mois", "6 derniers mois", null, null),
+                monthlyTripsChart(activeAssignments, today));
         for (VBox c : new VBox[]{lineCard, donutCard, barCard}) {
             c.getStyleClass().add("chart-card");
             Ui.fixHeight(c, 250);
@@ -73,18 +122,31 @@ public final class DashboardPage {
         charts.add(barCard, 2, 0);
 
         // --- trajets du jour + derniers incidents
-        String[][] rows = new String[3][];
-        for (int i = 0; i < 3; i++) {
-            String[] t = Data.TRIPS[i];
-            rows[i] = new String[]{t[2], t[3], t[4], t[5], t[6], t[7]};
+        List<Affectation> displayedTrips = todayAssignments.stream()
+                .sorted(Comparator.comparing(Affectation::getHeureDepart,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .limit(5)
+                .collect(Collectors.toList());
+        String[][] rows = new String[displayedTrips.size()][];
+        for (int i = 0; i < displayedTrips.size(); i++) {
+            Affectation trip = displayedTrips.get(i);
+            rows[i] = new String[]{
+                trip.getHeureDepart() == null ? "" : trip.getHeureDepart().format(TIME_FORMAT),
+                trip.getLieuArrivee(),
+                trip.getImmatriculation(),
+                trip.getChauffeurNom(),
+                trip.getInscrits() + " / " + trip.getCapacite(),
+                StatutTrajet.libelleOf(trip.getStatut())
+            };
         }
         VBox tripsCard = Ui.card(
-                Ui.cardTitle("Trajets du jour", "12 juin 2025", "Voir tous", () -> ctx.navigate(Page.TRIPS)),
+                Ui.cardTitle("Trajets du jour", today.format(FULL_DATE_FORMAT), "Voir tous",
+                        () -> ctx.navigate(Page.TRIPS)),
                 Ui.table(new String[]{"Heure", "Destination", "Bus", "Chauffeur", "Occupation", "Statut"}, rows, 5,
                         () -> ctx.openModal("Détail — Trajets")));
         VBox incidentsCard = Ui.card(
-                Ui.cardTitle("Derniers incidents", "Mise à jour en direct", null, null),
-                incidentList(ctx));
+                Ui.cardTitle("Derniers incidents", "Mise à jour à l’ouverture du tableau de bord", null, null),
+                incidentList(ctx, incidents));
         GridPane bottom = grid(66.6, 33.4);
         bottom.add(tripsCard, 0, 0);
         bottom.add(incidentsCard, 1, 0);
@@ -112,13 +174,49 @@ public final class DashboardPage {
         return h;
     }
 
-    private static Node donut() {
+    private static Node weeklyTripsChart(List<Affectation> assignments, LocalDate today) {
+        LocalDate firstWeek = today.minusWeeks(5);
+        String[] labels = new String[6];
+        double[] values = new double[6];
+        for (int i = 0; i < labels.length; i++) {
+            LocalDate start = firstWeek.plusWeeks(i);
+            LocalDate end = start.plusWeeks(1);
+            labels[i] = start.format(DATE_FORMAT);
+            values[i] = assignments.stream()
+                    .filter(a -> a.getDateTrajet() != null
+                            && !a.getDateTrajet().isBefore(start)
+                            && a.getDateTrajet().isBefore(end)
+                            && !a.getDateTrajet().isAfter(today))
+                    .count();
+        }
+        return Ui.areaChart(labels, values);
+    }
+
+    private static Node monthlyTripsChart(List<Affectation> assignments, LocalDate today) {
+        YearMonth currentMonth = YearMonth.from(today);
+        String[] labels = new String[6];
+        double[] values = new double[6];
+        DateTimeFormatter monthFormat = DateTimeFormatter.ofPattern("MMM", Locale.FRENCH);
+        for (int i = 0; i < labels.length; i++) {
+            YearMonth month = currentMonth.minusMonths(labels.length - i - 1);
+            labels[i] = month.format(monthFormat);
+            values[i] = assignments.stream()
+                    .filter(a -> a.getDateTrajet() != null && YearMonth.from(a.getDateTrajet()).equals(month))
+                    .count();
+        }
+        return Ui.barChart(labels, values);
+    }
+
+    private static Node donut(long available, long total) {
+        double ratio = total == 0 ? 0 : (double) available / total;
+        double percent = ratio * 100;
         Circle base = new Circle(52, Color.web("#DFB6B2"));
-        Arc arc = new Arc(0, 0, 52, 52, 90, -327.6); // 91 % de 360°
+        Arc arc = new Arc(0, 0, 52, 52, 90, -360 * ratio);
         arc.setType(ArcType.ROUND);
         arc.setFill(Color.web("#16A34A"));
         Circle hole = new Circle(36, Color.WHITE);
-        VBox text = new VBox(Ui.label("91%", "donut-value"), Ui.label("Présence", "donut-sub"));
+        String value = total == 0 ? "—" : String.format(Locale.FRANCE, "%.0f%%", percent);
+        VBox text = new VBox(Ui.label(value, "donut-value"), Ui.label("Disponibles", "donut-sub"));
         text.setAlignment(Pos.CENTER);
         text.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         StackPane s = new StackPane(new Group(base, arc, hole), text);
@@ -126,8 +224,10 @@ public final class DashboardPage {
         return s;
     }
 
-    private static Node legend() {
-        HBox h = new HBox(16, legendItem("#16A34A", "Présents 91%"), legendItem("#DFB6B2", "Absents 9%"));
+    private static Node legend(long available, long unavailable) {
+        HBox h = new HBox(16,
+                legendItem("#16A34A", "Disponibles " + available),
+                legendItem("#DFB6B2", "Indisponibles " + unavailable));
         h.setAlignment(Pos.CENTER);
         return h;
     }
@@ -138,21 +238,24 @@ public final class DashboardPage {
         return h;
     }
 
-    private static Node incidentList(Ctx ctx) {
-        String[][] items = {
-            {"Retard", "T2 • 10/06/2025", "Retard de 18 minutes"},
-            {"Panne", "Bus C • 08/06/2025", "Problème de démarrage"},
-            {"Autre", "T1 • 04/06/2025", "Objet oublié à bord"},
-        };
+    private static Node incidentList(Ctx ctx, List<Incident> incidents) {
+        List<Incident> latest = incidents.stream().limit(3).collect(Collectors.toList());
         VBox list = new VBox(8);
-        for (String[] it : items) {
-            HBox row = new HBox(10, Ui.badge(it[0]),
-                    new VBox(2, Ui.label(it[2], "incident-title"), Ui.label(it[1], "muted")),
+        for (Incident incident : latest) {
+            String date = incident.getDateHeure() == null ? ""
+                    : incident.getDateHeure().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
+            String type = incident.getType() == null ? "Incident" : incident.getType().name();
+            HBox row = new HBox(10, Ui.badge(type),
+                    new VBox(2, Ui.label(incident.getDescription(), "incident-title"),
+                            Ui.label(incident.getNomLigne() + " • " + date, "muted")),
                     Ui.spacer(), Ui.label("›", "chevron"));
             row.setAlignment(Pos.CENTER_LEFT);
             row.getStyleClass().add("incident-row");
             row.setOnMouseClicked(e -> ctx.navigate(Page.INCIDENTS));
             list.getChildren().add(row);
+        }
+        if (latest.isEmpty()) {
+            list.getChildren().add(Ui.label("Aucun incident enregistré.", "muted"));
         }
         return list;
     }

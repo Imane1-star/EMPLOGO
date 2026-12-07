@@ -13,4 +13,8 @@ public interface Ctx {
     default String role() { return "Responsable"; }
 
     default boolean isDriver() { return "Chauffeur".equals(role()); }
+
+    default boolean hasPermission(String permission) { return false; }
+
+    default int accountId() { return -1; }
 }

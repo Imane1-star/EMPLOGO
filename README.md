@@ -216,6 +216,8 @@ Il est également possible d'importer le fichier depuis **phpMyAdmin** ou **MySQ
 
 **Important :** le fichier `db.properties` contient des paramètres locaux et ne doit pas être partagé sur GitHub. Il est exclu du suivi Git.
 
+L'application n'utilise plus de compte MySQL `root` ni de mot de passe vide par défaut. Configurez un compte de base de données dédié à l'application, avec les droits nécessaires uniquement sur `employgo`.
+
 Il est également possible de choisir une autre base de données au lancement, par exemple une base de test :
 
 ```bash
@@ -244,14 +246,9 @@ Pour lancer l'application JavaFX :
 mvn javafx:run
 ```
 
-**Connexion de démonstration :**
+Au premier lancement sans administrateur actif, l'application demande de créer le premier compte administrateur. Les mots de passe sont stockés sous forme de hachages BCrypt; le rôle est chargé depuis la base de données et ne peut pas être choisi sur l'écran de connexion.
 
-- Identifiant : `transport.resp`
-- Mot de passe : `transportpro`
-
-Le mot de passe `erreur` peut également être utilisé pour tester l'affichage de l'état d'erreur.
-
-Le profil (Responsable, Administrateur ou Chauffeur) se choisit sur l'écran de connexion et détermine les pages accessibles.
+Pour une base existante contenant les comptes de démonstration, exécutez une seule fois `src/main/resources/db/migration/V2__reset_demo_account_passwords.sql`. Ce script désactive uniquement les comptes de démonstration répertoriés et invalide leurs mots de passe; il ne supprime pas les historiques associés. Après la connexion avec le nouvel administrateur, réinitialisez les mots de passe des comptes à conserver avant de les réactiver.
 
 ## 🧪 Tests
 
@@ -331,9 +328,6 @@ Les fonctionnalités suivantes sont connectées à la base de données MySQL et 
 D'autres écrans utilisent encore des données de démonstration et nécessitent une intégration supplémentaire, notamment :
 
 - La page de suivi des présences.
-- L'authentification et la gestion des comptes (le profil est choisi sur l'écran de connexion).
-- Les rapports et statistiques.
-- La gestion des rôles et des autorisations.
 - Le planning du chauffeur.
 - Certains indicateurs du tableau de bord.
 

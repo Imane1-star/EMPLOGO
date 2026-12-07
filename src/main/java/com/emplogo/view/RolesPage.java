@@ -1,69 +1,101 @@
 package com.emplogo.view;
 
 import com.emplogo.Ctx;
+import com.emplogo.controller.MainController;
+import com.emplogo.dao.RolePermissionDAO.Permission;
 
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
 /** Matrice des autorisations : module × rôle × (Voir / Créer / Modifier / Supprimer). */
 public final class RolesPage {
     private RolesPage() {}
 
-    public static Node build(Ctx ctx) {
-        String[] modules = {"Tableau de bord", "Employés", "Bus et chauffeurs", "Trajets", "Inscriptions",
-                "Présences", "Incidents", "Rapports", "Comptes"};
-        String[] roles = {"Administrateur", "Responsable", "Chauffeur"};
-        String[] actions = {"Voir", "Créer", "Modifier", "Supprimer"};
+    public static Node build(Ctx ctx, MainController controller) {
+        List<Permission> permissions = controller.permissionsDisponibles();
+        Map<String, Set<String>> permissionsByRole = controller.permissionsParRole();
+        String[] roleCodes = {"ADMIN", "GESTIONNAIRE", "CHAUFFEUR"};
+        String[] roleLabels = {"ADMINISTRATEUR", "RESPONSABLE", "CHAUFFEUR"};
 
         GridPane grid = new GridPane();
-        double[] widths = {31, 23, 23, 23};
+        double[] widths = {48, 17.3, 17.3, 17.4};
         for (double w : widths) {
             ColumnConstraints cc = new ColumnConstraints();
             cc.setPercentWidth(w);
             grid.getColumnConstraints().add(cc);
         }
 
-        grid.add(cell(Ui.label("MODULE", "th"), "perm-head"), 0, 0);
-        for (int r = 0; r < roles.length; r++) {
-            grid.add(cell(Ui.label(roles[r].toUpperCase(), "th"), "perm-head"), r + 1, 0);
+        grid.add(cell(Ui.label("AUTORISATION", "th"), "perm-head"), 0, 0);
+        for (int r = 0; r < roleCodes.length; r++) {
+            grid.add(cell(Ui.label(roleLabels[r], "th"), "perm-head"), r + 1, 0);
         }
 
-        for (int i = 0; i < modules.length; i++) {
-            grid.add(cell(Ui.label(modules[i], "person-name"), "perm-row"), 0, i + 1);
-            for (int r = 0; r < roles.length; r++) {
-                HBox boxes = new HBox(12);
-                boxes.setAlignment(Pos.CENTER_LEFT);
-                for (int j = 0; j < actions.length; j++) {
-                    boolean on = r == 0
-                            || (r == 1 && i < 8)
-                            || (r == 2 && ((i == 3 && j == 0) || (i == 6 && j < 2)));
-                    CheckBox cb = new CheckBox(actions[j].substring(0, 1));
-                    cb.setSelected(on);
-                    Tooltip.install(cb, new Tooltip(actions[j]));
-                    boxes.getChildren().add(cb);
-                }
-                grid.add(cell(boxes, "perm-row"), r + 1, i + 1);
+        for (int i = 0; i < permissions.size(); i++) {
+            Permission permission = permissions.get(i);
+            Label description = Ui.label(permission.description(), "person-name");
+            description.setWrapText(true);
+            grid.add(cell(description, "perm-row"), 0, i + 1);
+            for (int r = 0; r < roleCodes.length; r++) {
+                CheckBox checkbox = new CheckBox();
+                checkbox.setSelected(permissionsByRole.getOrDefault(roleCodes[r], Set.of())
+                        .contains(permission.code()));
+                checkbox.setDisable("ADMIN".equals(roleCodes[r]));
+                Tooltip.install(checkbox, new Tooltip(permission.code()));
+                grid.add(cell(checkbox, "perm-row"), r + 1, i + 1);
             }
         }
 
-        HBox head = new HBox(
-                new VBox(2, Ui.label("Matrice des autorisations", "card-h3"),
-                        Ui.label("Définissez les droits pour chaque rôle utilisateur.", "card-sub")),
-                Ui.spacer(),
-                Ui.button("Enregistrer les droits", "primary", null, () -> ctx.toast("Droits enregistrés")));
-        head.setAlignment(Pos.CENTER_LEFT);
-        head.setPadding(new Insets(0, 0, 14, 0));
+        HBox heading = new HBox(new VBox(2,
+                Ui.label("Matrice des autorisations", "card-h3"),
+                Ui.label("Les changements sont enregistrés dans la base. Les droits administrateur restent fixes.",
+                        "card-sub")));
+        heading.setPadding(new Insets(0, 0, 8, 0));
 
-        VBox card = Ui.card(head, grid);
+        HBox actions = new HBox(10,
+                Ui.button("Enregistrer Responsable", "primary", null,
+                        () -> saveRole("GESTIONNAIRE", permissions, grid, controller)),
+                Ui.button("Enregistrer Chauffeur", "secondary", null,
+                        () -> saveRole("CHAUFFEUR", permissions, grid, controller)));
+        actions.setAlignment(Pos.CENTER_RIGHT);
+
+        VBox card = Ui.card(heading, grid, actions);
         card.getStyleClass().add("main-card");
+        card.setSpacing(12);
+        card.setPadding(new Insets(16));
         return Ui.page(card);
+    }
+
+    private static void saveRole(String roleCode, List<Permission> permissions, GridPane grid,
+                                 MainController controller) {
+        Set<String> selected = new LinkedHashSet<>();
+        int column = "GESTIONNAIRE".equals(roleCode) ? 2 : 3;
+        for (int row = 0; row < permissions.size(); row++) {
+            Node node = findCell(grid, column, row + 1);
+            if (node instanceof CheckBox checkbox && checkbox.isSelected()) {
+                selected.add(permissions.get(row).code());
+            }
+        }
+        controller.enregistrerPermissionsRole(roleCode, selected);
+    }
+
+    private static Node findCell(GridPane grid, int column, int row) {
+        for (Node node : grid.getChildren()) {
+            if (GridPane.getColumnIndex(node) == column && GridPane.getRowIndex(node) == row) return node;
+        }
+        return null;
     }
 
     private static HBox cell(Node content, String styleClass) {

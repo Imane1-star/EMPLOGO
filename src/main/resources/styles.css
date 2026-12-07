@@ -154,6 +154,12 @@
 .brand-sub { -fx-text-fill: #B993A8; -fx-font-size: 10.5px; }
 .brand-light { -fx-text-fill: white; -fx-font-size: 18px; -fx-font-weight: 700; }
 .nav-section { -fx-text-fill: #B993A8; -fx-font-size: 10px; -fx-font-weight: 700; -fx-padding: 5 12 4 12; }
+.sidebar-nav-scroll, .sidebar-nav-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+    -fx-border-color: transparent;
+}
+.sidebar-nav-scroll { -fx-padding: 0; }
 .nav-item {
     -fx-background-color: transparent;
     -fx-background-radius: 7;
@@ -169,6 +175,9 @@
 .nav-item:hover { -fx-background-color: rgba(255,255,255,0.06); -fx-text-fill: white; }
 .nav-item.active { -fx-background-color: rgba(223,182,178,0.14); -fx-text-fill: white; -fx-border-color: transparent transparent transparent -blush; -fx-font-weight: 600; }
 .sidebar-user { -fx-border-color: rgba(255,255,255,0.08) transparent transparent transparent; -fx-padding: 13; }
+.sidebar-compact .sidebar-user { -fx-padding: 13 8; }
+.sidebar-compact .nav-item { -fx-alignment: CENTER; -fx-padding: 0; }
+.sidebar-compact .logout-btn { -fx-padding: 0; }
 .side-name { -fx-text-fill: white; -fx-font-size: 12px; -fx-font-weight: 700; }
 .side-role { -fx-text-fill: #B993A8; -fx-font-size: 10.5px; }
 .logout-btn { -fx-background-color: rgba(255,255,255,0.06); -fx-background-radius: 7; -fx-text-fill: #E5CFD9; -fx-alignment: CENTER_LEFT; -fx-pref-height: 36; -fx-padding: 0 12 0 12; -fx-font-size: 12px; -fx-cursor: hand; }
@@ -178,6 +187,8 @@
 
 /* ===== en-tête ===== */
 .workspace-header { -fx-background-color: white; -fx-border-color: transparent transparent -line transparent; -fx-padding: 0 24 0 24; }
+.workspace-header.compact { -fx-padding: 0 12 0 12; }
+.workspace-header.compact .page-title { -fx-font-size: 18px; }
 .crumb { -fx-text-fill: -rose; -fx-font-size: 11px; }
 .page-title { -fx-font-size: 22px; -fx-font-weight: 700; }
 .today { -fx-border-color: transparent transparent transparent -line; -fx-padding: 0 0 0 14; }
@@ -189,6 +200,7 @@
 /* ===== zone de contenu ===== */
 .content { -fx-background: -cream; -fx-background-color: linear-gradient(to bottom right, #FBE4D8, #F9ECE6); -fx-padding: 0; -fx-border-color: transparent; }
 .content > .viewport { -fx-background-color: transparent; }
+.setup-scroll, .setup-scroll > .viewport { -fx-background-color: transparent; -fx-background: transparent; }
 .scroll-bar:vertical, .scroll-bar:horizontal { -fx-background-color: transparent; }
 .scroll-bar .thumb { -fx-background-color: rgba(133,79,108,0.35); -fx-background-radius: 6; }
 .scroll-bar .track { -fx-background-color: transparent; }
@@ -343,6 +355,8 @@
 
 /* --- côté droit : fond blanc, formulaire sans carte --- */
 .login-side { -fx-background-color: white; -fx-padding: 40; }
+.login-side.compact { -fx-padding: 20; }
+.login-side.compact .login-form { -fx-spacing: 12; }
 .login-form { -fx-background-color: transparent; -fx-padding: 0; }
 .login-form .eyebrow { -fx-text-fill: -rose; -fx-font-size: 10.5px; -fx-font-weight: 700; }
 .login-h2 { -fx-text-fill: -ink; -fx-font-size: 34px; -fx-font-weight: 600; }

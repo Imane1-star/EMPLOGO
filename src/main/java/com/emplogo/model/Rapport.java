@@ -1,6 +1,7 @@
 package com.emplogo.model;
 
 import java.io.File;
+import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -12,19 +13,25 @@ public class Rapport {
     private LocalDate periodeDebut;
     private LocalDate periodeFin;
     private String type;
-
     private List<Trajet> trajets;
+    private List<Incident> incidents = List.of();
 
     public Rapport() {
     }
 
     public Rapport(int idRapport, LocalDate periodeDebut, LocalDate periodeFin,
                    String type, List<Trajet> trajets) {
+        this(idRapport, periodeDebut, periodeFin, type, trajets, List.of());
+    }
+
+    public Rapport(int idRapport, LocalDate periodeDebut, LocalDate periodeFin,
+                   String type, List<Trajet> trajets, List<Incident> incidents) {
         this.idRapport = idRapport;
         this.periodeDebut = periodeDebut;
         this.periodeFin = periodeFin;
         this.type = type;
         this.trajets = trajets;
+        setIncidents(incidents);
     }
 
     public int calculerNbTrajets() {
@@ -32,17 +39,32 @@ public class Rapport {
     }
 
     public double calculerTauxPresence() {
-        if (trajets == null || trajets.isEmpty()) return 0.0;
-        long total = 0, presents = 0;
-        for (Trajet t : trajets) {
-            for (Inscription i : t.getInscriptions()) {
-                total++;
-                if (i.getStatutPresence() == StatutPresence.PRESENT) {
-                    presents++;
+        long total = 0;
+        long presents = 0;
+        if (trajets != null) {
+            for (Trajet trajet : trajets) {
+                for (Inscription inscription : confirmedInscriptions(trajet)) {
+                    StatutPresence status = inscription.getStatutPresence();
+                    if (status != null && status != StatutPresence.NON_RENSEIGNE) {
+                        total++;
+                        if (status == StatutPresence.PRESENT || status == StatutPresence.RETARD) presents++;
+                    }
                 }
             }
         }
-        return total == 0 ? 0.0 : (presents * 100.0) / total;
+        return total == 0 ? 0.0 : presents * 100.0 / total;
+    }
+
+    public double calculerTauxRemplissage() {
+        long places = 0;
+        long inscrits = 0;
+        if (trajets != null) {
+            for (Trajet trajet : trajets) {
+                inscrits += confirmedInscriptions(trajet).size();
+                if (trajet.getBus() != null) places += trajet.getBus().getCapacite();
+            }
+        }
+        return places == 0 ? 0.0 : inscrits * 100.0 / places;
     }
 
     public double estimerCouts() {
@@ -50,14 +72,22 @@ public class Rapport {
         return calculerNbTrajets() * 1.5;
     }
 
-    public File exporter(String format) {
-        // TODO : export réel (CSV/PDF) via une classe utilitaire
-        File f = new File("rapport_" + idRapport + "." + format);
-        System.out.println("[Rapport] Export simulé vers " + f.getAbsolutePath());
-        return f;
+    public File exporter(String format) throws IOException {
+        return RapportExporter.export(this, format, null);
     }
 
-    // ---- Getters / Setters ----
+    public File exporter(String format, File destination) throws IOException {
+        if (destination == null) throw new IllegalArgumentException("Le fichier de destination est obligatoire.");
+        return RapportExporter.export(this, format, destination);
+    }
+
+    private static List<Inscription> confirmedInscriptions(Trajet trajet) {
+        if (trajet == null || trajet.getInscriptions() == null) return List.of();
+        return trajet.getInscriptions().stream()
+                .filter(inscription -> inscription != null && "CONFIRMEE".equals(inscription.getStatut()))
+                .toList();
+    }
+
     public int getIdRapport() { return idRapport; }
     public void setIdRapport(int idRapport) { this.idRapport = idRapport; }
 
@@ -72,4 +102,9 @@ public class Rapport {
 
     public List<Trajet> getTrajets() { return trajets; }
     public void setTrajets(List<Trajet> trajets) { this.trajets = trajets; }
+
+    public List<Incident> getIncidents() { return incidents; }
+    public void setIncidents(List<Incident> incidents) {
+        this.incidents = incidents == null ? List.of() : List.copyOf(incidents);
+    }
 }

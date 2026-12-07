@@ -477,8 +477,8 @@ DELIMITER ;
 -- Les affectations et inscriptions sont insérées AVANT les maintenances
 -- pour que le bus 5 puisse passer EN_MAINTENANCE sans bloquer l'historique.
 -- Les mots de passe ci-dessous sont des PLACEHOLDERS : ils ne correspondent
--- à aucun mot de passe réel. Les vrais hash (BCrypt) seront générés par
--- l'application Java.
+-- à aucun mot de passe réel. Ces comptes sont désactivés après leur insertion;
+-- le premier lancement crée un nouvel administrateur.
 -- =====================================================================
 -- 4.1 Rôles
 INSERT INTO role (id_role, nom, description) VALUES
@@ -571,6 +571,12 @@ INSERT INTO compte_utilisateur (id_compte, login, mot_de_passe_hash, actif, dern
 (6, 'julien.moreau', '$2a$10$PLACEHOLDERplaceholderPLACEHOLDERplaceholderPLACEHOLDERplac', 1, NULL, 4, 8),
 (7, 'admin.technique', '$2a$10$PLACEHOLDERplaceholderPLACEHOLDERplaceholderPLACEHOLDERplac', 1, NULL, 1, NULL);
 -- 4.6 Chauffeurs (chaque chauffeur est un employé ; le chauffeur 5 a un permis expiré)
+UPDATE compte_utilisateur
+SET actif = 0, mot_de_passe_hash = '!RESET_REQUIRED!'
+WHERE login IN ('karim.benali', 'sophie.martin', 'youssef.haddad', 'marc.dubois',
+                'amina.berrada', 'julien.moreau', 'admin.technique');
+
+-- Les comptes de démonstration sont désactivés; le premier lancement crée l'administrateur.
 INSERT INTO chauffeur (id_chauffeur, id_employe, numero_permis, validite_permis, statut) VALUES
 (1, 3, 'PERM-2019-0345', '2029-03-14', 'ACTIF'),
 (2, 4, 'PERM-2016-1187', '2028-09-30', 'ACTIF'),

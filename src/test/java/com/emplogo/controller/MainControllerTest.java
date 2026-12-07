@@ -18,6 +18,23 @@ import static org.junit.jupiter.api.Assertions.*;
 class MainControllerTest {
 
     @Test
+    void rejectsEmployeeMutationWithoutPermission() {
+        FakeCtx ctx = new FakeCtx();
+        ctx.allowed = false;
+        EmployeDAO employeDAO = new EmployeDAO() {
+            @Override
+            public void insert(Employe employee) {
+                fail("DAO must not be called without permission.");
+            }
+        };
+        MainController controller = new MainController(
+                ctx, employeDAO, new BusDAO(), new ChauffeurDAO(), new TrajetDAO());
+
+        assertFalse(controller.ajouterEmploye(new Employe()));
+        assertEquals("Action refusée : autorisation insuffisante.", ctx.lastMessage);
+    }
+
+    @Test
     void testChargerEmployes() throws Exception {
 
         EmployeDAO employeDAO = new EmployeDAO() {
@@ -347,6 +364,7 @@ class MainControllerTest {
     static class FakeCtx implements Ctx {
 
         String lastMessage;
+        boolean allowed = true;
 
         @Override
         public void navigate(com.emplogo.Page page) {
@@ -359,6 +377,11 @@ class MainControllerTest {
         @Override
         public void toast(String message) {
             lastMessage = message;
+        }
+
+        @Override
+        public boolean hasPermission(String permission) {
+            return allowed;
         }
     }
 }

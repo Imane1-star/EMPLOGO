@@ -30,6 +30,20 @@
             <version>8.0.33</version>
         </dependency>
 
+        <!-- BCrypt password hashing (compatible with the existing SQL seed hashes). -->
+        <dependency>
+            <groupId>org.mindrot</groupId>
+            <artifactId>jbcrypt</artifactId>
+            <version>0.4</version>
+        </dependency>
+
+        <!-- PDF export -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.8</version>
+        </dependency>
+
         <!--  add JUnit 5 -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
