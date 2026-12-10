@@ -1,0 +1,6 @@
+Role         | Login	        |Password
+	     
+ADMIN	     | admin.technique	| Test@123456789
+GESTIONNAIRE | sophie.martin	| Test@123456789
+CHAUFFEUR    | youssef.haddad	| Test@123456789
+EMPLOYE	     | amina.berrada	| Test@123456789
